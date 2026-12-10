@@ -110,6 +110,17 @@ def test_disguised_pdf_is_flagged():
     assert result.risk_score >= 50
 
 
+def test_disguised_windows_executable_is_flagged():
+    pe = bytearray(200)
+    pe[0:2] = b"MZ"
+    pe[0x3C:0x40] = (0x40).to_bytes(4, "little")
+    pe[0x40:0x44] = b"PE\0\0"
+    result = analyze_file("invoice.pdf", bytes(pe), "application/pdf", 5 * 1024 * 1024)
+    ids = {item["id"] for item in result.indicators}
+    assert "native_binary" in ids
+    assert result.severity in {"HIGH", "CRITICAL"}
+
+
 def test_double_extension_is_flagged():
     result = analyze_file("invoice.pdf.exe", b"demo", "application/x-msdownload", 5 * 1024 * 1024)
     ids = {item["id"] for item in result.indicators}

@@ -60,6 +60,14 @@ def entropy(data: bytes) -> float:
     return round(value, 3)
 
 
+def _detect_pe(data: bytes) -> bool:
+    """True when the bytes carry a DOS header and a valid PE signature."""
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return False
+    offset = int.from_bytes(data[0x3C:0x40], "little")
+    return 0 < offset <= len(data) - 4 and data[offset : offset + 4] == b"PE\0\0"
+
+
 def _detect_magic(data: bytes) -> str | None:
     head = data[:16]
     for name, signature, _mime in MAGIC:
@@ -101,6 +109,8 @@ def analyze_file(filename: str, data: bytes, content_type: str | None, max_bytes
     size = len(data)
     digest = sha256_hex(data)
     detected = _detect_magic(data)
+    if _detect_pe(data):
+        detected = "pe"
     ent = entropy(data)
 
     signals: list[Signal] = []
@@ -158,9 +168,10 @@ def analyze_file(filename: str, data: bytes, content_type: str | None, max_bytes
                    f"The browser declared '{declared}', but the bytes look like {detected.upper()}.")
         )
 
-    if detected in {"elf", "macho"}:
+    if detected in {"elf", "macho", "pe"}:
+        pretty = {"elf": "ELF", "macho": "Mach-O", "pe": "Windows PE"}[detected]
         signals.append(
-            Signal("native_binary", f"Native executable content ({detected})", "execution", 32,
+            Signal("native_binary", f"Native executable content ({pretty})", "execution", 32,
                    "The file contains a compiled executable header regardless of its name.")
         )
 
